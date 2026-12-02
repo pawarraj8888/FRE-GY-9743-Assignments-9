@@ -1,0 +1,123 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.7in,top=0.55in,bottom=0.55in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,microtype,xcolor,url,graphicx}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,pdftitle={FRE-GY-9743 Assignment 9},pdfauthor={Raj Pawar}]{hyperref}
+\newcommand{\code}[1]{\texttt{#1}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{3pt}\emergencystretch=3em\pagestyle{plain}
+\makeatletter\g@addto@macro\normalsize{\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}\setlength{\abovedisplayshortskip}{3pt}\setlength{\belowdisplayshortskip}{3pt}}\makeatother
+\makeatletter\renewcommand{\section}{\@startsection{section}{1}{\z@}{8pt plus 2pt}{3pt}{\normalfont\large\bfseries}}\makeatother
+\begin{document}
+{\Large\bfseries FRE-GY-9743 Assignment 9: A PCA Hedge of a Forward-Swap Book}\\[1pt]
+Raj Pawar, NYU Tandon School of Engineering, December 1, 2026.\\
+Code: \href{https://github.com/pawarraj8888/FRE-GY-9743-Assignments-9/tree/Raj_Pawar_Branch}{github.com/pawarraj8888/FRE-GY-9743-Assignments-9}, branch \code{Raj\_Pawar\_Branch}; the eight TODOs are in \code{Assignment9.ipynb}.\\
+Project page: \href{https://pawarraj8888.github.io/FRE-GY-9743-Assignments-9/}{pawarraj8888.github.io/FRE-GY-9743-Assignments-9}.
+\vspace{2pt}\hrule
+
+\section*{1. The data and its principal components}
+\code{swap\_data.xlsx} holds 130 daily closes of the 15 USD SOFR OIS par rates, 1Y to 30Y, from 2025-08-30 to the valuation date
+2026-02-26. The factor model of the lecture is a model for \emph{changes} in quotes, so the PCA input $X$ (TODO 1) is the matrix of
+129 one-day changes in basis points over every supplied date up to the valuation date. sklearn removes the column means and takes an
+SVD, so \code{explained\_variance\_} is the vector of eigenvalues of the sample covariance of the changes and \code{components\_} holds
+the eigenvectors; I confirm both against \code{numpy.linalg.eigh} in the tests. TODO 2 takes the cumulative explained-variance ratio and
+the first index at which it reaches 99\%:
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrc@{}}\toprule
+Component & Eigenvalue (bp$^2$) & Explained & Cumulative & Retained \\ \midrule
+PC1 & 159.0606 & 93.33\% & 93.33\% & yes \\
+PC2 & 8.9936 & 5.28\% & 98.61\% & yes \\
+PC3 & 1.9439 & 1.14\% & 99.75\% & yes \\
+PC4 & 0.2996 & 0.18\% & 99.93\% & no \\
+PC5 & 0.0773 & 0.05\% & 99.97\% & no \\
+\bottomrule\end{tabular}\end{center}
+Two components explain 98.61\%, three explain 99.75\%, so $k=3$; everything after the third is noise of less than a quarter of a basis
+point squared. TODO 4 takes the first $k$ rows of \code{components\_} and transposes them, so each retained loading vector is a column of
+$U_k$ ($15\times3$, orthonormal columns). The shapes are the usual ones (left panel of the figure): PC1 loads with one sign on every
+tenor, between 0.193 and 0.278 in size, a parallel shift; PC2 runs from 0.375 at 1Y to -0.386 at 30Y and crosses zero
+between 7Y and the next tenor, a change of slope; PC3 is 0.709 at 1Y, -0.269 at 5Y and 0.258 at 30Y, a bend. sklearn's
+sign convention happens to make the PC1 loadings negative, so a positive PC1 score is a fall in rates; the sign cancels in everything
+that follows, and the hedge does not depend on it.
+
+\section*{2. The book, its quote risk, and the hedge instruments}
+The curve is the professor's bootstrap of the 2026-02-26 quotes (piecewise constant SOFR forwards with a node at each swap's last
+payment date, Brent's method, funding at SOFR with a zero spread); every quote reprices to within $10^{-10}$. The book is seven USD 1m
+receive-fixed forward swaps struck at their forward par rates, so each has zero PV, and the quote DV01 of each comes from the Jacobian
+risk of Assignment 8 (USD per basis point of each quote, all others fixed, curve recalibrated). A forward swap only pays between its
+start and its end, so its risk sits at the quotes whose forward segments it spans. Raising the quote at its start lifts the forward on
+the segment that ends there and, so that the next spot swap still reprices, lowers the first forward the swap pays, which a receiver
+likes: $+$462 USD/bp at 5Y for the 5Yx5Y. Raising the quote at its end lifts the last forwards it pays: $-$847 at 10Y.
+Quotes beyond the end cannot move it, and quotes before the start only touch it through discounting (a few USD per bp). Summed over the
+seven swaps, $d$ is lumpy: $+$1,389 at 5Y next to $-$1,087 at 6Y (the 5Yx1Y and 1Yx5Y swaps meet there), $+$426 at 10Y against
+$-$530, $-$2,351 and $-$1,424 at 12Y, 15Y and 20Y, nothing at 25Y or 30Y, and a parallel-shift total of -3,359 USD/bp.
+
+The hedge instruments are 13 spot par swaps, 1Y to 20Y, USD 1m receive fixed. A par spot OIS has risk only to its own quote, equal to
+minus its PV01 (-97.9 USD/bp at 1Y down to -1,402.9 at 20Y), so $H$ (TODO 3: the \code{hedging} table transposed to 15 quote rows by
+13 hedge columns, keeping the quote order of $d$) is diagonal on the hedge tenors and zero on the 25Y and 30Y rows, which no hedge
+reaches.
+
+\section*{3. Exposures in PC space and the reconstruction}
+TODO 5 projects both risks onto the retained components: $g=U_k^{\top}d=$ (846.0, 1,278.7, -397.9) USD per basis point of unit PC score,
+and $A=U_k^{\top}H$ is $3\times13$, each column a hedge's PV01 times its three loadings. TODO 6 splits the risk into the part the
+factors see and the part they do not, $\hat d=U_kg$ and $d_\perp=d-\hat d$, with $\|d\|^2=\|\hat d\|^2+\|d_\perp\|^2$: 3,341$^2$ =
+1,584$^2$ + 2,942$^2$, so 78\% of the squared DV01 lies outside the three-factor space. That is what three smooth factors do
+to a sawtooth. $\hat d$ is a smooth curve from $+$34 at 1Y to $-$792 at 30Y, and it puts
+risk at 25Y and 30Y where the book has none (-742 and -792 USD/bp), because a level or slope move of the quotes the book does have must, in the factor
+model, come with a move of the long end. $d_\perp$ keeps the $+$1,292/$-$1,080 pair at 5Y/6Y and the $-$1,790 at 15Y (middle
+panel of the figure).
+
+\begin{center}\includegraphics[width=0.96\textwidth]{pca_hedge_figure.pdf}\end{center}
+
+\section*{4. The two least-squares hedges}
+\textbf{Unweighted (TODO 7).} $\min_w\|Aw+g\|_2^2$ by \code{np.linalg.lstsq(A, -g)}, which returns the minimum-norm solution
+$w=-A^{+}g$ with $A^{+}$ the pseudo-inverse. $A$ has three independent rows and 13 columns, so $Aw=-g$ is solvable and the fit is exact
+(residual 7.3e-13); among the ten-dimensional family of exact hedges, \code{lstsq} returns the shortest. That $w$ lies in the row
+space of $A$, $w=A^{\top}y$, so the weight of hedge $i$ is its PV01 times one fixed combination of its three loadings. This is why the
+weights run so smoothly across tenors (right panel): receive fixed 0.486m at 1Y, a peak of 0.758m at 2Y, through zero between 7Y
+and 8Y, to pay fixed 1.409m at 20Y. The signed notional is $10^6w$ and the fixed-leg direction is receive fixed for $w\ge0$, pay
+fixed otherwise; the book is net paid fixed at the back end, where its own risk is largest.
+
+\textbf{Weighted (TODO 8).} $\min_w\|\Lambda_k^{1/2}(Aw+g)\|_2^2$ with $\Lambda_k$ the three retained eigenvalues, solved as
+\code{lstsq($\Lambda_k^{1/2}A$, $-\Lambda_k^{1/2}g$)}. The two tables in the notebook coincide (the weights differ by 2.6e-15): multiplying
+a consistent linear system by an invertible diagonal matrix does not change its solution set, and the minimum-norm element of that set
+is unique. The weighting only matters once the hedges cannot zero every retained component. I show that in a test that keeps only
+the 5Y and 10Y hedges: with two instruments for three components the unweighted fit leaves residuals (9.3, -11.0, -16.9) and
+the weighted fit (0.2, -3.8, -26.6), smaller on PC1 and larger on PC3, as the eigenvalues 159.1 versus 1.94 say it should.
+
+\begin{center}\scriptsize
+\begin{tabular}{@{}lrrrrrl@{}}\toprule
+Tenor & $d$ & $\hat d$ & $d_\perp$ & Hedge own-quote risk & Weight $w$ (USD m) & Fixed leg \\ \midrule
+1Y & 197.4 & 34.2 & 163.2 & -97.9 & 0.4863 & receive \\
+2Y & 3.1 & 195.7 & -192.6 & -193.5 & 0.7584 & receive \\
+3Y & 4.6 & 232.0 & -227.3 & -285.2 & 0.6538 & receive \\
+4Y & 6.3 & 178.4 & -172.1 & -374.3 & 0.5472 & receive \\
+5Y & 1,388.8 & 96.9 & 1,291.8 & -460.2 & 0.3589 & receive \\
+6Y & -1,087.1 & -6.6 & -1,080.4 & -543.1 & 0.2103 & receive \\
+7Y & 1.0 & -114.2 & 115.2 & -623.6 & 0.0539 & receive \\
+8Y & 1.1 & -196.7 & 197.8 & -700.0 & -0.0889 & pay \\
+9Y & 3.3 & -270.6 & 274.0 & -773.5 & -0.2317 & pay \\
+10Y & 426.2 & -337.4 & 763.5 & -844.1 & -0.3674 & pay \\
+12Y & -529.5 & -446.6 & -82.9 & -976.7 & -0.6314 & pay \\
+15Y & -2,350.6 & -560.6 & -1,790.0 & -1,154.5 & -0.9737 & pay \\
+20Y & -1,424.0 & -666.1 & -757.9 & -1,402.9 & -1.4089 & pay \\
+25Y & 0.0 & -742.0 & 742.0 & -- & -- & -- \\
+30Y & 0.0 & -792.4 & 792.4 & -- & -- & -- \\
+\bottomrule\end{tabular}\end{center}
+
+\section*{5. Does it hedge?}
+The PC exposures of the hedged book, $U_k^{\top}(d+Hw)$, are zero to $10^{-9}$; a real test moves the quotes and rebuilds the curve.
+Moving the 15 quotes by one basis point of unit PC score along each retained component and repricing all 20 swaps gives naked P\&L of
+846.20, 1,278.77 and -397.91 USD (first order: $g$) and hedged P\&L of -0.001, -0.005 and -0.013 USD, the remainder being convexity. Along
+$d_\perp/\|d_\perp\|$, the direction the hedge ignores by construction, one basis point costs 2,942.21 USD naked and 1,834.25 USD hedged: the
+PCA hedge leaves that open, and the reason it is acceptable is in the history, which assigns that direction a daily variance of
+0.006 bp$^2$ against 159.1 bp$^2$ for PC1. The price of hedging three factors with 13 swaps is the 78\% of squared DV01 that
+sits in directions the market has not been moving in.
+
+\section*{6. Checks}
+\code{tests/test\_pca\_hedge.py} has 21 tests: the quote table and the one-day changes; sklearn's eigenvalues, ratios, loadings
+and scores against an eigen-decomposition of the sample covariance; the selection of $k$; orthonormal level, slope and curvature
+loadings; every quote repricing and every par swap at zero PV; the diagonal, decreasing PV01 structure of $H$ and its entries against
+bump-and-recalibrate; the start/end pattern of each forward swap's risk and the aggregate $d$ against bump-and-recalibrate at seven
+tenors; the report labels and units; $g$ and $A$ by explicit sums; the reconstruction identities; the unweighted hedge as exact,
+minimum-norm and equal to the pseudo-inverse solution; the weighted hedge equal to it, and different when only two hedges are kept;
+zero PC exposure of the hedged book; and real moves of the whole book along each component, along a mixture, and along $d_\perp$. The
+notebook is the professor's with only the eight \code{raise} lines replaced, executed top to bottom.
+\end{document}
