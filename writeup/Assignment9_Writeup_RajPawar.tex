@@ -1,5 +1,5 @@
 \documentclass[10pt]{article}
-\usepackage[margin=0.7in,top=0.55in,bottom=0.55in]{geometry}
+\usepackage[margin=0.7in,top=0.5in,bottom=0.5in]{geometry}
 \usepackage{amsmath,amssymb,booktabs,microtype,xcolor,url,graphicx}
 \usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,pdftitle={FRE-GY-9743 Assignment 9},pdfauthor={Raj Pawar}]{hyperref}
 \newcommand{\code}[1]{\texttt{#1}}
@@ -29,8 +29,7 @@ PC3 & 1.9439 & 1.14\% & 99.75\% & yes \\
 PC4 & 0.2996 & 0.18\% & 99.93\% & no \\
 PC5 & 0.0773 & 0.05\% & 99.97\% & no \\
 \bottomrule\end{tabular}\end{center}
-Two components explain 98.61\%, three explain 99.75\%, so $k=3$; everything after the third is noise of less than a quarter of a basis
-point squared. TODO 4 takes the first $k$ rows of \code{components\_} and transposes them, so each retained loading vector is a column of
+Two components explain 98.61\%, three explain 99.75\%, so $k=3$. TODO 4 takes the first $k$ rows of \code{components\_} and transposes them, so each retained loading vector is a column of
 $U_k$ ($15\times3$, orthonormal columns). The shapes are the usual ones (left panel of the figure): PC1 loads with one sign on every
 tenor, between 0.193 and 0.278 in size, a parallel shift; PC2 runs from 0.375 at 1Y to -0.386 at 30Y and crosses zero
 between 7Y and the next tenor, a change of slope; PC3 is 0.709 at 1Y, -0.269 at 5Y and 0.258 at 30Y, a bend. sklearn's
@@ -73,7 +72,7 @@ $w=-A^{+}g$ with $A^{+}$ the pseudo-inverse. $A$ has three independent rows and 
 space of $A$, $w=A^{\top}y$, so the weight of hedge $i$ is its PV01 times one fixed combination of its three loadings. This is why the
 weights run so smoothly across tenors (right panel): receive fixed 0.486m at 1Y, a peak of 0.758m at 2Y, through zero between 7Y
 and 8Y, to pay fixed 1.409m at 20Y. The signed notional is $10^6w$ and the fixed-leg direction is receive fixed for $w\ge0$, pay
-fixed otherwise; the book is net paid fixed at the back end, where its own risk is largest.
+fixed otherwise.
 
 \textbf{Weighted (TODO 8).} $\min_w\|\Lambda_k^{1/2}(Aw+g)\|_2^2$ with $\Lambda_k$ the three retained eigenvalues, solved as
 \code{lstsq($\Lambda_k^{1/2}A$, $-\Lambda_k^{1/2}g$)}. The two tables in the notebook coincide (the weights differ by 2.6e-15): multiplying
