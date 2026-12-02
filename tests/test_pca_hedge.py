@@ -382,6 +382,33 @@ def test_signed_notionals_and_directions():
         assert np.abs(notional).max() < 5 * NOTIONAL, "no hedge leg should dwarf the USD 7m book"
 
 
+def test_saved_notebook_outputs_match_this_computation():
+    """The graded file is the notebook: its committed outputs must show k = 3 and the same hedge weights."""
+    import json
+    import re
+    with open(os.path.join(ROOT, "Assignment9.ipynb")) as handle:
+        codes = [c for c in json.load(handle)["cells"] if c["cell_type"] == "code"]
+    assert "NotImplementedError" not in "\n".join("".join(c["source"]) for c in codes), "a TODO stub is still in the notebook"
+    assert [c.get("execution_count") for c in codes] == list(range(1, len(codes) + 1)), "run the notebook top to bottom"
+
+    def text(cell):
+        parts = []
+        for out in cell.get("outputs", []):
+            if out.get("output_type") == "stream":
+                parts.append("".join(out["text"]))
+            else:
+                html_ = re.sub(r"<style.*?</style>", " ", "".join(out.get("data", {}).get("text/html", "")), flags=re.S)
+                parts.append(re.sub(r"<[^>]+>", " ", html_))
+        return "\n".join(parts)
+
+    numbers = lambda s: [float(v) for v in re.findall(r"-?\d+\.\d+", s.replace(",", ""))]
+    assert "Selected PCs: 3;" in text(codes[2])
+    *_, w_u, w_w = hedge()
+    for cell, w in ((codes[9], w_u), (codes[10], w_w)):            # the two hedge tables: weight, notional per row
+        close(np.array(numbers(text(cell))[0::2][:13]), w, rel=0.0, abs_tol=2e-9)
+        assert text(cell).count("Pay fixed") == int((w < 0).sum())
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_") and callable(fn)]
     failed = 0

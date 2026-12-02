@@ -10,7 +10,7 @@ import numpy as np  # noqa: E402
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from test_pca_hedge import BP, HEDGES, NOTIONAL, base, book_pnl, changes_bp, hedge, select_k, sklearn_pca, tenor_years, tenors  # noqa: E402
+from test_pca_hedge import BP, HEDGES, NOTIONAL, base, book_pnl, changes_bp, hedge, numpy_pca, select_k, sklearn_pca, tenor_years, tenors  # noqa: E402
 
 pca = sklearn_pca(); ev = pca.explained_variance_; ratio = pca.explained_variance_ratio_; cum = np.cumsum(ratio); k = select_k(ratio)
 u_k, lam, g, a, w_u, w_w = hedge()
@@ -19,6 +19,9 @@ d_hat = u_k @ g; d_perp = d - d_hat
 T = tenors(); yrs = tenor_years()
 moves = [book_pnl(u_k[:, j] * BP, w_u) for j in range(k)]
 u_perp = d_perp / np.linalg.norm(d_perp); move_perp = book_pnl(u_perp * BP, w_u)
+x = changes_bp().to_numpy(); xc = x - x.mean(0); cov = xc.T @ xc / (len(x) - 1)
+r = d + h @ w_u; sd_naked, sd_hedged = np.sqrt(d @ cov @ d), np.sqrt(r @ cov @ r)
+values, vectors = numpy_pca(); contrib = values * (vectors.T @ r) ** 2; top = int(np.argmax(contrib))
 n_tests = int([ln for ln in subprocess.run([sys.executable, "tests/test_pca_hedge.py"], capture_output=True, text=True, check=True)
                .stdout.splitlines() if ln.endswith("tests passed")][0].split()[0])
 
@@ -100,8 +103,10 @@ diagonal matrix leaves its solution set unchanged and the minimum-norm element i
 
 <h2>Real moves of the book (curve rebuilt, all 20 swaps repriced)</h2>
 {table(["Move of the 15 quotes", "First order", "Naked P&L (USD)", "Hedged P&L (USD)"], move_rows)}
-<p class="note">Along each retained component the hedge is flat to convexity; along d<sub>&perp;</sub> it does nothing by construction. The history assigns that direction a daily variance of
-{float(u_perp @ (lambda x: (x - x.mean(0)).T @ (x - x.mean(0)) / (len(x) - 1))(changes_bp().to_numpy()) @ u_perp):.3f} bp<sup>2</sup> against {ev[0]:.1f} bp<sup>2</sup> for PC1.</p>
+<p class="note">Along each retained component the hedge is flat to convexity. The residual r = d + H w keeps {100 * (r @ r) / (d @ d):.0f}% of the squared DV01 of d in the twelve directions the hedge
+ignores by construction (along d<sub>&perp;</sub>, for instance, it does nothing). With the sample covariance of the daily changes, the first-order daily P&amp;L standard deviation falls from
+{sd_naked:,.0f} USD naked to {sd_hedged:,.0f} USD hedged ({100 * (1 - sd_hedged / sd_naked):.1f}% less), and {100 * contrib[top] / contrib.sum():.0f}% of what remains is PC{top + 1};
+the d<sub>&perp;</sub> direction itself has a daily variance of {u_perp @ cov @ u_perp:.3f} bp<sup>2</sup> against {ev[0]:.1f} bp<sup>2</sup> for PC1.</p>
 
 <h2>Checks</h2>
 <p class="note">{n_tests} tests in <code>tests/test_pca_hedge.py</code>: the data and the one-day changes; sklearn against an eigen-decomposition; the selection of k; orthonormal
